@@ -9,6 +9,9 @@ import (
 func main() {
 	fmt.Println("Ledger started")
 	s := ledger.New()
+	for _, v := range []ledger.Validatable{ledger.Transaction{}, ledger.Budget{}} {
+		fmt.Println("Validation:", ledger.CheckValid(v))
+	}
 	if err := s.LoadBudgets(strings.NewReader(`[{"category":"food","limit":1000},{"category":"travel","limit":5000}]`)); err != nil {
 		panic(err)
 	}
