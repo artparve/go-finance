@@ -17,3 +17,19 @@ Ledger загружает массив бюджетов через io.Reader. П
 ## 04 · Валидация
 
 CheckValid принимает Transaction и Budget. Демонстрация выводит ошибки двух пустых объектов. При ошибке загрузки весь массив отклоняется.
+
+## 05 · HTTP API
+
+Gateway использует свой экземпляр Ledger в памяти. Достаточно запустить Gateway. Перезапуск сбрасывает состояние. Доступ только локально без авторизации. Суммы задаются целыми рублями. Лимит действует на все расходы категории.
+
+Пример для PowerShell 7. Повторный POST расхода вернёт 409, GET покажет единственную запись.
+
+```powershell
+$api = 'http://127.0.0.1:8080/api'
+curl.exe -i "$api/budgets" -H 'Content-Type: application/json' -d '{"category":"food","limit":700}'
+curl.exe -i "$api/budgets"
+curl.exe -i "$api/transactions" -H 'Content-Type: application/json' -d '{"category":"food","amount":450,"description":"lunch","date":"2026-12-12"}'
+curl.exe -i "$api/transactions"
+```
+
+POST возвращает 201 и объект, GET — 200 и массив. Ошибка формата или полей даёт 400, превышение лимита — 409, внутренняя ошибка — 500. Формат ошибки `{"error":"budget exceeded"}`.
