@@ -9,3 +9,7 @@
 ## 02 � Gateway � Ledger
 
 ������� ������������ � ������ �������� `go -C ledger run ./cmd/ledger`. ��� HTTP ������� `go -C gateway run ./cmd/gateway`, ����� �� ������ ��������� `curl.exe http://127.0.0.1:8080/ping`. ��������� pong.
+
+## 03 � ������� � JSON
+
+Ledger ��������� ������ �������� ����� io.Reader. ��� ������ 1000 �������� 450 � 550 ��������, ��� 1 ��� budget exceeded. ��� ������� ����������� ���. SetBudget �������� ����� �� ���������.
