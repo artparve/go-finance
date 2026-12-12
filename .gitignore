@@ -1,0 +1,7 @@
+.env
+.gocache/
+*.exe
+cover.out
+cover.html
+.idea/
+.vscode/
