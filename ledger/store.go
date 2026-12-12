@@ -31,6 +31,9 @@ type Store struct {
 
 func New() *Store { return &Store{budgets: make(map[string]Budget), spent: make(map[string]int64)} }
 func (s *Store) AddTransaction(tx Transaction) (Transaction, error) {
+	if err := tx.Validate(); err != nil {
+		return Transaction{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	spent := s.spent[tx.Category]
@@ -51,6 +54,9 @@ func (s *Store) ListTransactions() []Transaction {
 	return append([]Transaction{}, s.transactions...)
 }
 func (s *Store) SetBudget(b Budget) error {
+	if err := b.Validate(); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.budgets[b.Category] = b
@@ -74,6 +80,11 @@ func (s *Store) LoadBudgets(r io.Reader) error {
 	}
 	if batch == nil || dec.Decode(new(any)) != io.EOF {
 		return errors.New("expected one budget array")
+	}
+	for i, b := range batch {
+		if err := b.Validate(); err != nil {
+			return fmt.Errorf("budget %d: %w", i, err)
+		}
 	}
 	for _, b := range batch {
 		if err := s.SetBudget(b); err != nil {

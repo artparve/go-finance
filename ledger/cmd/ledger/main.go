@@ -11,6 +11,9 @@ import (
 func main() {
 	fmt.Println("Ledger started")
 	s := ledger.New()
+	for _, v := range []ledger.Validatable{ledger.Transaction{}, ledger.Budget{}} {
+		fmt.Println("Validation:", ledger.CheckValid(v))
+	}
 	f, err := os.Open("budgets.json")
 	if err != nil {
 		log.Fatal(err)
