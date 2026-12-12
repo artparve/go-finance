@@ -75,10 +75,10 @@ func (s *Store) LoadBudgets(r io.Reader) error {
 	if batch == nil || dec.Decode(new(any)) != io.EOF {
 		return errors.New("expected one budget array")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	for _, b := range batch {
-		s.budgets[b.Category] = b
+		if err := s.SetBudget(b); err != nil {
+			return err
+		}
 	}
 	return nil
 }

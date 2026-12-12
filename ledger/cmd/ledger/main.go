@@ -1,15 +1,22 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"github.com/artparve/go-finance/ledger"
-	"strings"
+	"log"
+	"os"
 )
 
 func main() {
 	fmt.Println("Ledger started")
 	s := ledger.New()
-	if err := s.LoadBudgets(strings.NewReader(`[{"category":"food","limit":1000},{"category":"travel","limit":5000}]`)); err != nil {
+	f, err := os.Open("budgets.json")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
+	if err := s.LoadBudgets(bufio.NewReader(f)); err != nil {
 		panic(err)
 	}
 	for _, amount := range []int64{450, 550, 1} {
