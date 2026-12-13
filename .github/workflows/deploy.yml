@@ -27,7 +27,7 @@ jobs:
       - name: Deploy and wait for Compose health checks
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_DOMAIN: \${{ vars.DEPLOY_DOMAIN }}
+          DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
           DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         shell: bash

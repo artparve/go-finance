@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'printf "Smoke check failed on line %d\n" "$LINENO" >&2' ERR
 
 base=${1:-http://127.0.0.1:8080}
 api=$base/api
