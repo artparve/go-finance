@@ -17,6 +17,5 @@ ENTRYPOINT ["goose", "-dir", "/migrations"]
 FROM alpine:3.23 AS runtime
 WORKDIR /app
 COPY --from=builder /out/ledger /usr/local/bin/ledger
-COPY ledger/budgets.json ./budgets.json
 USER 65534:65534
 ENTRYPOINT ["/usr/local/bin/ledger"]

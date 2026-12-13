@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/artparve/go-finance/ledger"
 	"github.com/artparve/go-finance/ledger/domain"
 	"io"
 	"log"
@@ -15,14 +14,14 @@ import (
 )
 
 type CreateTransactionRequest struct {
-	Amount      ledger.Money `json:"amount"`
+	Amount      domain.Money `json:"amount"`
 	Category    string       `json:"category"`
 	Description string       `json:"description"`
 	Date        string       `json:"date"`
 }
 
-func (r CreateTransactionRequest) transaction() ledger.Transaction {
-	return ledger.Transaction{Amount: r.Amount, Category: strings.TrimSpace(r.Category), Description: r.Description, Date: r.Date}
+func (r CreateTransactionRequest) transaction() domain.Transaction {
+	return domain.Transaction{Amount: r.Amount, Category: strings.TrimSpace(r.Category), Description: r.Description, Date: r.Date}
 }
 
 type TransactionResponse struct {
@@ -31,11 +30,11 @@ type TransactionResponse struct {
 }
 type CreateBudgetRequest struct {
 	Category string       `json:"category"`
-	Limit    ledger.Money `json:"limit"`
+	Limit    domain.Money `json:"limit"`
 }
 type BudgetResponse CreateBudgetRequest
 
-func response(t ledger.Transaction) TransactionResponse {
+func response(t domain.Transaction) TransactionResponse {
 	return TransactionResponse{t.ID, CreateTransactionRequest{t.Amount, t.Category, t.Description, t.Date}}
 }
 func send(w http.ResponseWriter, status int, data any) {
@@ -55,11 +54,11 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	}
 	return true
 }
-func New(s ledger.Service) http.Handler {
+func New(s domain.Service) http.Handler {
 	return WithTimeout(s, 2*time.Second)
 }
 
-func WithTimeout(s ledger.Service, limit time.Duration) http.Handler {
+func WithTimeout(s domain.Service, limit time.Duration) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("pong")) })
 	mux.HandleFunc("GET /api/budgets", func(w http.ResponseWriter, r *http.Request) {
@@ -79,7 +78,7 @@ func WithTimeout(s ledger.Service, limit time.Duration) http.Handler {
 		if !decode(w, r, &req) {
 			return
 		}
-		b := ledger.Budget(req)
+		b := domain.Budget(req)
 		b.Category = strings.TrimSpace(b.Category)
 		if err := b.Validate(); err != nil {
 			fail(w, 400, err.Error())
@@ -114,7 +113,7 @@ func WithTimeout(s ledger.Service, limit time.Duration) http.Handler {
 			return
 		}
 		saved, err := s.AddTransaction(r.Context(), tx)
-		if errors.Is(err, ledger.ErrBudgetExceeded) {
+		if errors.Is(err, domain.ErrBudgetExceeded) {
 			fail(w, 409, err.Error())
 			return
 		}
@@ -151,7 +150,7 @@ func WithTimeout(s ledger.Service, limit time.Duration) http.Handler {
 			fail(w, 400, "expected an array with at most 1000 transactions")
 			return
 		}
-		expenses := make([]ledger.Transaction, len(payload))
+		expenses := make([]domain.Transaction, len(payload))
 		for i, row := range payload {
 			expenses[i] = row.transaction()
 		}

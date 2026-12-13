@@ -1,32 +1,77 @@
 package main
 
 import (
-	"bufio"
-	"fmt"
-	"github.com/artparve/go-finance/ledger"
+	"context"
+	"errors"
 	"log"
+	"net"
 	"os"
+	"time"
+
+	"github.com/artparve/go-finance/ledger"
+	"github.com/artparve/go-finance/ledger/internal/grpcserver"
+	pb "github.com/artparve/go-finance/ledger/ledger/v1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func main() {
-	fmt.Println("Ledger started")
-	s := ledger.New()
-	for _, v := range []ledger.Validatable{ledger.Transaction{}, ledger.Budget{}} {
-		fmt.Println("Validation:", ledger.CheckValid(v))
+	addr := os.Getenv("LEDGER_LISTEN")
+	if addr == "" {
+		addr = "0.0.0.0:50051"
 	}
-	f, err := os.Open("budgets.json")
+	var err error
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		_, port, splitErr := net.SplitHostPort(addr)
+		if splitErr != nil {
+			log.Fatal(splitErr)
+		}
+		err = checkHealth(net.JoinHostPort("127.0.0.1", port))
+	} else {
+		err = serve(addr)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer f.Close()
-	if err := s.LoadBudgets(bufio.NewReader(f)); err != nil {
-		panic(err)
+}
+
+func serve(addr string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	service, closeResources, err := ledger.Open(ctx)
+	if err != nil {
+		return err
 	}
-	for _, amount := range []ledger.Money{45000, 55000, 100} {
-		tx := ledger.Transaction{Amount: amount, Category: "food", Date: "2026-12-12"}
-		if _, err := s.AddTransaction(tx); err != nil {
-			fmt.Println(err)
-		}
+	defer closeResources()
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
 	}
-	fmt.Println(s.ListTransactions())
+	server := grpc.NewServer()
+	pb.RegisterLedgerServiceServer(server, grpcserver.New(service))
+	ready := health.NewServer()
+	ready.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	healthpb.RegisterHealthServer(server, ready)
+	log.Printf("Ledger gRPC listening on %s", addr)
+	return server.Serve(listener)
+}
+
+func checkHealth(addr string) error {
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	state, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
+	if err != nil {
+		return err
+	}
+	if state.GetStatus() != healthpb.HealthCheckResponse_SERVING {
+		return errors.New("Ledger is not serving")
+	}
+	return nil
 }

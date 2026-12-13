@@ -118,3 +118,19 @@ bash deploy/smoke.sh
 Для сборки образа Ledger выполните `docker build -f ledger/Dockerfile -t go-finance-ledger .`. На этом этапе Ledger вызывается внутри Gateway, поэтому отдельный контейнер Ledger в Compose пока не запускается.
 
 GitHub Actions проверяет Compose и выполняет HTTP-сценарий. Пуш в `main` запускает тот же набор проверок, затем workflow развёртывает соответствующий коммит в окружении `prod`. Том PostgreSQL переиспользуется между релизами. Пароль базы и ключ JWT создаются на сервере при первом развёртывании и остаются в закрытом файле окружения.
+
+## 12 · Gateway и Ledger по gRPC
+
+Gateway вызывает Ledger через `LEDGER_ADDR`. Compose задаёт `ledger:50051`, а при запуске процессов вне Compose используется `localhost:50051`. Ledger слушает `LEDGER_LISTEN` (по умолчанию `0.0.0.0:50051`) и использует `DATABASE_URL` и `REDIS_ADDR`. Порт gRPC остаётся внутри Compose. HTTP-порт на хосте задаётся `HTTP_PORT`, таймаут HTTP — `HTTP_REQUEST_TIMEOUT`.
+
+```sh
+cp .env.example .env
+docker compose up -d --wait db
+make migrate-up
+make compose-up
+bash deploy/smoke.sh
+```
+
+`make build` и `make test` собирают и проверяют Go-модули. `make logs` показывает журнал, `make compose-down` останавливает стенд. `make migrate-down` выполняет откат последней миграции.
+
+Контракт находится в `proto/ledger/v1/ledger.proto`. Для регенерации установите `protoc` и плагины `go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.8` и `go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1`, добавьте их в `PATH` и выполните `make proto`. В gRPC суммы передаются в копейках, в JSON API — в рублях. Основные статусы: `InvalidArgument → 400`, `FailedPrecondition → 409`, `DeadlineExceeded → 504`, прочие ошибки сервера → `500`.
