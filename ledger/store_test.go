@@ -18,7 +18,7 @@ func TestValidate(t *testing.T) {
 		{"negative", Transaction{Amount: -1, Category: "food", Date: "2024-01-01"}, false},
 		{"blank", Transaction{Amount: 1, Category: " ", Date: "2024-01-01"}, false},
 		{"date", Transaction{Amount: 1, Category: "food", Date: "2025-02-29"}, false},
-		{"budget", Budget{"food", 10}, true}, {"limit", Budget{"food", 0}, false}, {"negative_limit", Budget{"food", -1}, false}, {"category", Budget{"", 10}, false},
+		{"budget", Budget{Category: "food", Limit: 10}, true}, {"limit", Budget{Category: "food", Limit: 0}, false}, {"negative_limit", Budget{Category: "food", Limit: -1}, false}, {"category", Budget{Category: "", Limit: 10}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -56,7 +56,7 @@ func TestBudget(t *testing.T) {
 }
 func TestConcurrentLimit(t *testing.T) {
 	s := New()
-	if err := s.SetBudget(Budget{"food", 10}); err != nil {
+	if err := s.SetBudget(Budget{Category: "food", Limit: 10}); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
