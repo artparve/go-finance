@@ -54,3 +54,30 @@ foreach ($module in 'ledger','gateway') {
 - 09–10. Реализовать отчёты по периоду с отменой и пакетный импорт с ограниченным числом воркеров. Проверку лимита и запись объединить в транзакцию с блокировкой бюджета категории.
 - 11–12. Собрать образы и Compose, заменить внутрипроцессный вызов Ledger на gRPC. Сохранить HTTP-тесты как проверку контракта.
 - Финал. Добавить Auth и JWT, разделить данные и кеш по пользователям, реализовать CSV, OpenAPI и Google Apps Script. До появления авторизации использовать только тестовые данные локально.
+
+## 07 · PostgreSQL и Redis
+
+Поддерживается Go 1.23 и выше. Gateway открывает соединение с PostgreSQL при запуске. Задайте `DATABASE_URL` в окружении. Для локальной проверки также поддерживаются `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`. Redis настраивается через `REDIS_ADDR` (по умолчанию `localhost:6379`), `REDIS_DB` (по умолчанию `0`) и `REDIS_PASSWORD`.
+
+На запущенной тестовой базе примените миграции из корня проекта и запустите Gateway:
+
+```sh
+go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
+goose -dir ledger/migrations postgres "$DATABASE_URL" up
+go -C gateway run ./cmd/gateway
+```
+
+Для отката последней миграции используйте `goose -dir ledger/migrations postgres "$DATABASE_URL" down`. Для проверки Ledger с тем же подключением запустите `FINANCE_INTEGRATION_TEST=1 go -C ledger test -race -v -run Integration` на отдельной тестовой базе.
+
+Суммы в JSON передаются в рублях, например `450.25`. Расходы и бюджеты сохраняются после перезапуска. При превышении лимита API возвращает `409` и запись не создаётся.
+
+```sh
+api=http://127.0.0.1:8080/api
+curl -fsS "$api/budgets" -H 'Content-Type: application/json' -d '{"category":"food","limit":700}'
+curl -fsS "$api/transactions" -H 'Content-Type: application/json' -d '{"category":"food","amount":450.25,"date":"2026-12-12"}'
+curl -fsS "$api/transactions"
+curl -fsS "$api/reports/summary?from=2026-12-01&to=2026-12-31"
+curl -fsS "$api/reports/summary?from=2026-12-01&to=2026-12-31"
+```
+
+Повторный отчёт использует кеш Redis с TTL 30 секунд. В логах появятся `report cache miss` и `report cache hit`. После изменения бюджета или расхода отчёт пересчитывается.

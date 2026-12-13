@@ -13,23 +13,23 @@ var ErrBudgetExceeded = errors.New("budget exceeded")
 
 type Budget struct {
 	Category string `json:"category"`
-	Limit    int64  `json:"limit"`
+	Limit    Money  `json:"limit"`
 }
 
 type Transaction struct {
 	ID                          int
-	Amount                      int64
+	Amount                      Money
 	Category, Description, Date string
 }
 
 type Store struct {
 	budgets      map[string]Budget
-	spent        map[string]int64
+	spent        map[string]Money
 	mu           sync.RWMutex
 	transactions []Transaction
 }
 
-func New() *Store { return &Store{budgets: make(map[string]Budget), spent: make(map[string]int64)} }
+func New() *Store { return &Store{budgets: make(map[string]Budget), spent: make(map[string]Money)} }
 func (s *Store) AddTransaction(tx Transaction) (Transaction, error) {
 	if err := tx.Validate(); err != nil {
 		return Transaction{}, err

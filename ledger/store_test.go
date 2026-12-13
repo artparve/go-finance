@@ -38,13 +38,13 @@ func TestBudget(t *testing.T) {
 			t.Fatal(bad)
 		}
 	}
-	if s.ListBudgets()[0].Limit != 100 {
+	if s.ListBudgets()[0].Limit != 10000 {
 		t.Fatal("partial load")
 	}
 	for _, tc := range []struct {
-		amount int64
+		amount Money
 		want   error
-	}{{60, nil}, {41, ErrBudgetExceeded}, {40, nil}} {
+	}{{6000, nil}, {4100, ErrBudgetExceeded}, {4000, nil}} {
 		_, err := s.AddTransaction(Transaction{Amount: tc.amount, Category: "food", Date: "2026-01-01"})
 		if !errors.Is(err, tc.want) {
 			t.Fatalf("amount %d: %v", tc.amount, err)

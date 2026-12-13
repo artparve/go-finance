@@ -2,7 +2,7 @@ name: Go CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'hw/**', final-project]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -40,3 +40,42 @@ jobs:
       - run: go vet ./...
       - run: go test -race -coverprofile=cover.out ./...
       - run: go build ./...
+
+  postgres:
+    name: Verify PostgreSQL and Redis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: finance
+          POSTGRES_PASSWORD: finance_ci
+          POSTGRES_DB: finance
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U finance -d finance"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      DATABASE_URL: postgres://finance:finance_ci@127.0.0.1:5432/finance?sslmode=disable
+      REDIS_ADDR: 127.0.0.1:6379
+      FINANCE_INTEGRATION_TEST: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: ledger/go.mod
+          cache-dependency-path: ledger/go.sum
+      - run: go install github.com/pressly/goose/v3/cmd/goose@v3.24.3
+      - run: goose -dir ledger/migrations postgres "$DATABASE_URL" up
+      - run: go -C ledger test -race -v -run Integration ./...
+      - run: goose -dir ledger/migrations postgres "$DATABASE_URL" down-to 0
+      - run: goose -dir ledger/migrations postgres "$DATABASE_URL" up

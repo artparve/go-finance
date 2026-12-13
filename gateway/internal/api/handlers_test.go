@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/artparve/go-finance/ledger"
 	"net/http/httptest"
@@ -10,7 +11,7 @@ import (
 )
 
 func TestAPI(t *testing.T) {
-	h := New(ledger.New())
+	h := New(memoryLedger{ledger.New()})
 	const b = `{"category":"food","limit":100}`
 	const tx = `{"category":"food","amount":70,"date":"2026-01-01"}`
 	const saved = `{"id":1,"category":"food","amount":70,"date":"2026-01-01","description":""}`
@@ -61,8 +62,30 @@ func TestAPI(t *testing.T) {
 }
 func TestPing(t *testing.T) {
 	w := httptest.NewRecorder()
-	New(ledger.New()).ServeHTTP(w, httptest.NewRequest("GET", "/ping", nil))
+	New(memoryLedger{ledger.New()}).ServeHTTP(w, httptest.NewRequest("GET", "/ping", nil))
 	if w.Code != 200 || w.Body.String() != "pong" {
 		t.Fatal(w.Body)
 	}
+}
+
+type memoryLedger struct{ store *ledger.Store }
+
+func (m memoryLedger) AddTransaction(_ context.Context, expense ledger.Transaction) (ledger.Transaction, error) {
+	return m.store.AddTransaction(expense)
+}
+
+func (m memoryLedger) ListTransactions(context.Context) ([]ledger.Transaction, error) {
+	return m.store.ListTransactions(), nil
+}
+
+func (m memoryLedger) SetBudget(_ context.Context, b ledger.Budget) error {
+	return m.store.SetBudget(b)
+}
+
+func (m memoryLedger) ListBudgets(context.Context) ([]ledger.Budget, error) {
+	return m.store.ListBudgets(), nil
+}
+
+func (m memoryLedger) GetReportSummary(context.Context, string, string) (map[string]ledger.Money, error) {
+	panic("unexpected report call")
 }

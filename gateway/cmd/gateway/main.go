@@ -1,15 +1,38 @@
 package main
 
 import (
-	"github.com/artparve/go-finance/gateway/internal/api"
-	"github.com/artparve/go-finance/ledger"
+	"context"
+	"errors"
 	"log"
 	"net/http"
+	"os"
 	"time"
+
+	"github.com/artparve/go-finance/gateway/internal/api"
+	"github.com/artparve/go-finance/ledger"
 )
 
 func main() {
-	mux := api.New(ledger.New())
-	srv := http.Server{Addr: "127.0.0.1:8080", Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	log.Fatal(srv.ListenAndServe())
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	service, err := ledger.Open(ctx)
+	if err != nil {
+		return err
+	}
+	defer service.Close()
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+	srv := http.Server{Addr: addr, Handler: api.New(service), ReadHeaderTimeout: 5 * time.Second}
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }

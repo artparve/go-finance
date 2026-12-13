@@ -11,25 +11,19 @@ import (
 	"time"
 )
 
-type Service interface {
-	AddTransaction(ledger.Transaction) (ledger.Transaction, error)
-	ListTransactions() []ledger.Transaction
-	SetBudget(ledger.Budget) error
-	ListBudgets() []ledger.Budget
-}
 type CreateTransactionRequest struct {
-	Amount      int64  `json:"amount"`
-	Category    string `json:"category"`
-	Description string `json:"description"`
-	Date        string `json:"date"`
+	Amount      ledger.Money `json:"amount"`
+	Category    string       `json:"category"`
+	Description string       `json:"description"`
+	Date        string       `json:"date"`
 }
 type TransactionResponse struct {
 	ID int `json:"id"`
 	CreateTransactionRequest
 }
 type CreateBudgetRequest struct {
-	Category string `json:"category"`
-	Limit    int64  `json:"limit"`
+	Category string       `json:"category"`
+	Limit    ledger.Money `json:"limit"`
 }
 type BudgetResponse CreateBudgetRequest
 
@@ -53,12 +47,17 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	}
 	return true
 }
-func New(s Service) http.Handler {
+func New(s ledger.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("pong")) })
 	mux.HandleFunc("GET /api/budgets", func(w http.ResponseWriter, r *http.Request) {
 		out := []BudgetResponse{}
-		for _, b := range s.ListBudgets() {
+		budgets, err := s.ListBudgets(r.Context())
+		if err != nil {
+			fail(w, 500, "internal error")
+			return
+		}
+		for _, b := range budgets {
 			out = append(out, BudgetResponse(b))
 		}
 		send(w, 200, out)
@@ -74,7 +73,7 @@ func New(s Service) http.Handler {
 			fail(w, 400, err.Error())
 			return
 		}
-		if err := s.SetBudget(b); err != nil {
+		if err := s.SetBudget(r.Context(), b); err != nil {
 			fail(w, 500, "internal error")
 			return
 		}
@@ -82,7 +81,12 @@ func New(s Service) http.Handler {
 	})
 	mux.HandleFunc("GET /api/transactions", func(w http.ResponseWriter, r *http.Request) {
 		out := []TransactionResponse{}
-		for _, t := range s.ListTransactions() {
+		transactions, err := s.ListTransactions(r.Context())
+		if err != nil {
+			fail(w, 500, "internal error")
+			return
+		}
+		for _, t := range transactions {
 			out = append(out, response(t))
 		}
 		send(w, 200, out)
@@ -97,7 +101,7 @@ func New(s Service) http.Handler {
 			fail(w, 400, err.Error())
 			return
 		}
-		saved, err := s.AddTransaction(tx)
+		saved, err := s.AddTransaction(r.Context(), tx)
 		if errors.Is(err, ledger.ErrBudgetExceeded) {
 			fail(w, 409, err.Error())
 			return
@@ -107,6 +111,21 @@ func New(s Service) http.Handler {
 			return
 		}
 		send(w, 201, response(saved))
+	})
+	mux.HandleFunc("GET /api/reports/summary", func(w http.ResponseWriter, r *http.Request) {
+		from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
+		start, startErr := time.Parse(time.DateOnly, from)
+		end, endErr := time.Parse(time.DateOnly, to)
+		if startErr != nil || endErr != nil || start.After(end) {
+			fail(w, 400, "expected from and to in YYYY-MM-DD order")
+			return
+		}
+		totals, err := s.GetReportSummary(r.Context(), from, to)
+		if err != nil {
+			fail(w, 500, "internal error")
+			return
+		}
+		send(w, 200, totals)
 	})
 	return logging(mux)
 }

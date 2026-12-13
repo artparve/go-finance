@@ -22,7 +22,7 @@ func main() {
 	if err := s.LoadBudgets(bufio.NewReader(f)); err != nil {
 		panic(err)
 	}
-	for _, amount := range []int64{450, 550, 1} {
+	for _, amount := range []ledger.Money{45000, 55000, 100} {
 		tx := ledger.Transaction{Amount: amount, Category: "food", Date: "2026-12-12"}
 		if _, err := s.AddTransaction(tx); err != nil {
 			fmt.Println(err)

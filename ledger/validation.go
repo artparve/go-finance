@@ -13,6 +13,9 @@ func (t Transaction) Validate() error {
 	if t.Amount <= 0 {
 		return errors.New("amount must be positive")
 	}
+	if t.Amount > MaxMoney {
+		return errors.New("amount exceeds the supported range")
+	}
 	if strings.TrimSpace(t.Category) == "" {
 		return errors.New("category is required")
 	}
@@ -24,6 +27,9 @@ func (t Transaction) Validate() error {
 func (b Budget) Validate() error {
 	if b.Limit <= 0 {
 		return errors.New("limit must be positive")
+	}
+	if b.Limit > MaxMoney {
+		return errors.New("limit exceeds the supported range")
 	}
 	if strings.TrimSpace(b.Category) == "" {
 		return errors.New("category is required")
