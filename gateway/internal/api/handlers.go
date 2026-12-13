@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -19,6 +20,11 @@ type CreateTransactionRequest struct {
 	Description string       `json:"description"`
 	Date        string       `json:"date"`
 }
+
+func (r CreateTransactionRequest) transaction() ledger.Transaction {
+	return ledger.Transaction{Amount: r.Amount, Category: strings.TrimSpace(r.Category), Description: r.Description, Date: r.Date}
+}
+
 type TransactionResponse struct {
 	ID int `json:"id"`
 	CreateTransactionRequest
@@ -102,7 +108,7 @@ func WithTimeout(s ledger.Service, limit time.Duration) http.Handler {
 		if !decode(w, r, &req) {
 			return
 		}
-		tx := ledger.Transaction{Amount: req.Amount, Category: strings.TrimSpace(req.Category), Description: req.Description, Date: req.Date}
+		tx := req.transaction()
 		if err := tx.Validate(); err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -126,6 +132,39 @@ func WithTimeout(s ledger.Service, limit time.Duration) http.Handler {
 			return
 		}
 		send(w, 200, totals)
+	})
+	mux.HandleFunc("POST /api/transactions/bulk", func(w http.ResponseWriter, r *http.Request) {
+		workers := 4
+		if raw := r.URL.Query().Get("workers"); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil || value < 1 || value > domain.MaxImportWorkers {
+				fail(w, 400, "workers must be between 1 and 16")
+				return
+			}
+			workers = value
+		}
+		var payload []CreateTransactionRequest
+		if !decode(w, r, &payload) {
+			return
+		}
+		if payload == nil || len(payload) > domain.MaxImportRows {
+			fail(w, 400, "expected an array with at most 1000 transactions")
+			return
+		}
+		expenses := make([]ledger.Transaction, len(payload))
+		for i, row := range payload {
+			expenses[i] = row.transaction()
+		}
+		result, err := s.ImportTransactions(r.Context(), expenses, workers)
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			send(w, http.StatusGatewayTimeout, map[string]any{"error": "request timed out", "result": result})
+			return
+		}
+		if err != nil {
+			serviceError(w, err)
+			return
+		}
+		send(w, http.StatusOK, result)
 	})
 	return logging(requestTimeout(mux, limit))
 }

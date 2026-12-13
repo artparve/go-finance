@@ -69,4 +69,20 @@ func TestPostgresIntegration(t *testing.T) {
 	if err != nil || report["books"] != 75 {
 		t.Fatalf("expected fresh report after a new expense: %v, %v", report, err)
 	}
+	batch := []Transaction{
+		{Amount: 25, Category: "books", Date: "2026-01-03"},
+		{Amount: -1, Category: "books", Date: "2026-01-03"},
+		{Amount: 25, Category: "food", Date: "2026-01-03"},
+	}
+	result, err := reopened.ImportTransactions(ctx, batch, 3)
+	if err != nil || result.Accepted != 1 || result.Rejected != 2 || len(result.Errors) != 2 || result.Errors[0].Index != 1 || result.Errors[1].Index != 2 {
+		t.Fatalf("unexpected batch result: %+v, %v", result, err)
+	}
+	canceled, stop := context.WithCancel(ctx)
+	stop()
+	result, err = reopened.ImportTransactions(canceled, batch, 2)
+	if !errors.Is(err, context.Canceled) || result.Accepted != 0 || result.Rejected != 0 {
+		t.Fatalf("unexpected canceled batch result: %+v, %v", result, err)
+	}
+
 }

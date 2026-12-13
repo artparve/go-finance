@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/artparve/go-finance/ledger"
+	"github.com/artparve/go-finance/ledger/domain"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -106,4 +107,17 @@ type slowReport struct{ memoryLedger }
 func (slowReport) GetReportSummary(ctx context.Context, _, _ string) (map[string]ledger.Money, error) {
 	<-ctx.Done()
 	return nil, ctx.Err()
+}
+
+func (m memoryLedger) ImportTransactions(_ context.Context, rows []ledger.Transaction, _ int) (domain.BulkResult, error) {
+	out := domain.BulkResult{Errors: []domain.ImportError{}}
+	for i, row := range rows {
+		if _, err := m.store.AddTransaction(row); err != nil {
+			out.Rejected++
+			out.Errors = append(out.Errors, domain.ImportError{Index: i, Error: err.Error()})
+		} else {
+			out.Accepted++
+		}
+	}
+	return out, nil
 }
