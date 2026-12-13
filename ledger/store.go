@@ -9,19 +9,6 @@ import (
 	"sync"
 )
 
-var ErrBudgetExceeded = errors.New("budget exceeded")
-
-type Budget struct {
-	Category string `json:"category"`
-	Limit    Money  `json:"limit"`
-}
-
-type Transaction struct {
-	ID                          int
-	Amount                      Money
-	Category, Description, Date string
-}
-
 type Store struct {
 	budgets      map[string]Budget
 	spent        map[string]Money

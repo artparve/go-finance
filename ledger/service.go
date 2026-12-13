@@ -1,6 +1,10 @@
 package ledger
 
-import "context"
+import (
+	"context"
+
+	"github.com/artparve/go-finance/ledger/domain"
+)
 
 // Service is the application API used by Gateway.
 type Service interface {
@@ -11,13 +15,17 @@ type Service interface {
 	GetReportSummary(context.Context, string, string) (map[string]Money, error)
 }
 
-type accountContextKey struct{}
+type Budget = domain.Budget
+type Money = domain.Money
+type Transaction = domain.Transaction
+type Validatable = domain.Validatable
 
-func WithAccount(ctx context.Context, account string) context.Context {
-	return context.WithValue(ctx, accountContextKey{}, account)
+var ErrBudgetExceeded = domain.ErrBudgetExceeded
+
+func CheckValid(v Validatable) error {
+	return domain.CheckValid(v)
 }
 
-func Account(ctx context.Context) string {
-	account, _ := ctx.Value(accountContextKey{}).(string)
-	return account
+func WithAccount(ctx context.Context, account string) context.Context {
+	return domain.WithAccount(ctx, account)
 }

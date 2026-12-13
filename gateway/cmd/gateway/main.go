@@ -21,11 +21,11 @@ func main() {
 func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	service, err := ledger.Open(ctx)
+	service, closeLedger, err := ledger.Open(ctx)
 	if err != nil {
 		return err
 	}
-	defer service.Close()
+	defer closeLedger()
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"

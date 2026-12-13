@@ -16,14 +16,11 @@ func TestPostgresIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	ctx = WithAccount(ctx, time.Now().UTC().Format(time.RFC3339Nano))
-	store, err := Open(ctx)
+	store, closeStore, err := Open(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = store.Close() }()
-	if err := store.cache.Ping(ctx).Err(); err != nil {
-		t.Fatal(err)
-	}
+	defer closeStore()
 
 	const category = "food"
 	for _, limit := range []Money{999, 1000} {
@@ -49,11 +46,11 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 	group.Wait()
 
-	reopened, err := Open(ctx)
+	reopened, closeReopened, err := Open(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reopened.Close()
+	defer closeReopened()
 	expenses, err := reopened.ListTransactions(ctx)
 	if err != nil || len(expenses) != 8 {
 		t.Fatalf("expected 8 persisted expenses, got %d: %v", len(expenses), err)

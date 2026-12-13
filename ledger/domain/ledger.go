@@ -1,0 +1,62 @@
+package domain
+
+import (
+	"context"
+	"errors"
+)
+
+var (
+	ErrBudgetExceeded = errors.New("budget exceeded")
+	ErrInvalidInput   = errors.New("invalid input")
+)
+
+type Budget struct {
+	Category string `json:"category"`
+	Limit    Money  `json:"limit"`
+}
+
+type Transaction struct {
+	ID                          int
+	Amount                      Money
+	Category, Description, Date string
+}
+
+type BudgetRepository interface {
+	Budget(context.Context, string) (Budget, bool, error)
+	UpsertBudget(context.Context, Budget) error
+	ListBudgets(context.Context) ([]Budget, error)
+}
+
+type ExpenseRepository interface {
+	InsertExpense(context.Context, Transaction) (Transaction, error)
+	ListTransactions(context.Context) ([]Transaction, error)
+	Spent(context.Context, string) (Money, error)
+}
+
+type CategoryRepository interface {
+	BudgetRepository
+	ExpenseRepository
+}
+
+type Repository interface {
+	CategoryRepository
+	WithinCategory(context.Context, string, func(CategoryRepository) error) error
+	Revision(context.Context) (int64, error)
+	Totals(context.Context, string, string) (map[string]Money, error)
+}
+
+type ReportCache interface {
+	Get(context.Context, string) (map[string]Money, bool)
+	Set(context.Context, string, map[string]Money)
+}
+
+type accountContextKey struct{}
+
+func WithAccount(ctx context.Context, account string) context.Context {
+	return context.WithValue(ctx, accountContextKey{}, account)
+}
+
+func Account(ctx context.Context) string {
+	account, _ := ctx.Value(accountContextKey{}).(string)
+	return account
+}
