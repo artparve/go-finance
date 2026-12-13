@@ -74,7 +74,7 @@ curl -fsS "$api/transactions/export.csv" -H "Authorization: Bearer $token" \
 
 ## Развёртывание
 
-Пуш в `main` запускает [Deploy Go Finance](.github/workflows/deploy.yml). GitHub Actions проверяет четыре Go-модуля, PostgreSQL и Redis, поднимает тестовый Compose и проходит HTTP-сценарий. Затем workflow подключается к окружению `prod`, развёртывает соответствующий коммит через Docker Compose и проверяет публичный `/ping` по HTTPS.
+Пуш в `main` запускает [Deploy Go Finance](.github/workflows/deploy.yml). GitHub Actions проверяет четыре Go-модуля, PostgreSQL и Redis, поднимает тестовый Compose и проходит HTTP-сценарий. Затем workflow собирает образы, передаёт их на сервер, запускает соответствующий коммит через Docker Compose в окружении `prod` и проверяет публичный `/ping` по HTTPS.
 
 Окружение GitHub использует переменные `DEPLOY_HOST`, `DEPLOY_PORT` и `DEPLOY_DOMAIN`, а также секрет `DEPLOY_SSH_KEY`. Постоянные тома остаются на сервере. Пароль PostgreSQL и ключ JWT создаются при первом развёртывании. Caddy получает и обновляет сертификат для домена API.
 

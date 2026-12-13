@@ -30,6 +30,7 @@ services:
     restart: unless-stopped
 
   migrate:
+    image: go-finance/migrate:${IMAGE_TAG:-dev}
     build:
       context: .
       dockerfile: ledger/Dockerfile
@@ -45,6 +46,7 @@ services:
     restart: "no"
 
   ledger:
+    image: go-finance/ledger:${IMAGE_TAG:-dev}
     build:
       context: .
       dockerfile: ledger/Dockerfile
@@ -64,6 +66,7 @@ services:
     restart: unless-stopped
 
   auth:
+    image: go-finance/auth:${IMAGE_TAG:-dev}
     build:
       context: .
       dockerfile: auth/Dockerfile
@@ -81,6 +84,7 @@ services:
     restart: unless-stopped
 
   gateway:
+    image: go-finance/gateway:${IMAGE_TAG:-dev}
     build:
       context: .
       dockerfile: gateway/Dockerfile

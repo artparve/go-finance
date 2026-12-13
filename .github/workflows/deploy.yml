@@ -19,12 +19,29 @@ jobs:
     needs: verify
     environment: prod
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Deploy and wait for Compose health checks
+      - name: Build and collect the release images
+        env:
+          PUBLIC_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+          IMAGE_TAG: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose --env-file .env.example -f compose.yaml -f compose.prod.yaml)
+          "${compose[@]}" pull db redis edge
+          "${compose[@]}" build gateway auth ledger migrate
+          test_stack=(docker compose --env-file .env.example -f compose.yaml)
+          trap '"${test_stack[@]}" down -v' EXIT
+          "${test_stack[@]}" up -d --no-build --pull never --wait --wait-timeout 150
+          bash deploy/smoke.sh
+          "${compose[@]}" config --images | sort -u > "$RUNNER_TEMP/go-finance-images"
+          test -s "$RUNNER_TEMP/go-finance-images"
+
+      - name: Transfer the images and deploy
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
@@ -51,10 +68,16 @@ jobs:
           fi
           printf '%s %s\n' "$host" 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBhCtxsvNKV/PdLmpbdFtg79Ic0+OoUNZGQoLTxXuh87' > "$ssh_dir/known_hosts"
 
-          git archive "$GITHUB_SHA" | ssh -i "$ssh_dir/key" -p "$DEPLOY_PORT" \
-            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 \
-            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
-            -l gofinance-deploy -- "$DEPLOY_HOST" "
+          ssh_cmd=(ssh -i "$ssh_dir/key" -p "$DEPLOY_PORT"
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10
+            -o ServerAliveInterval=30 -o ServerAliveCountMax=4
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts"
+            -l gofinance-deploy -- "$DEPLOY_HOST")
+
+          mapfile -t images < "$RUNNER_TEMP/go-finance-images"
+          docker image save "${images[@]}" | gzip -1 | "${ssh_cmd[@]}" 'docker image load'
+
+          git archive "$GITHUB_SHA" | "${ssh_cmd[@]}" "
               set -eu
               root=\"\$HOME/go-finance\"
               mkdir -p \"\$root/releases\"
