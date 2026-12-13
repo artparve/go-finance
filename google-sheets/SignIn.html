@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    body { margin: 18px; color: #17324d; font: 14px Arial, sans-serif; }
+    label { display: block; margin: 0 0 12px; }
+    input[type=email], input[type=password] { display: block; box-sizing: border-box; width: 100%; padding: 7px; margin-top: 4px; }
+    button { padding: 7px 13px; color: white; background: #17324d; border: 0; border-radius: 3px; cursor: pointer; }
+    #status { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <form id="form">
+    <label>Электронная почта <input id="email" type="email" autocomplete="username" required></label>
+    <label>Пароль <input id="password" type="password" autocomplete="current-password" minlength="10" maxlength="72" required></label>
+    <label><input id="register" type="checkbox"> Создать аккаунт Go Finance</label>
+    <button id="submit" type="submit">Подключиться</button>
+    <div id="status" role="status"></div>
+  </form>
+  <script>
+    document.getElementById('form').addEventListener('submit', event => {
+      event.preventDefault();
+      const email = document.getElementById('email');
+      const password = document.getElementById('password');
+      const button = document.getElementById('submit');
+      const status = document.getElementById('status');
+      button.disabled = true;
+      status.textContent = 'Подключение…';
+      const entered = password.value;
+      password.value = '';
+      google.script.run.withSuccessHandler(message => {
+        status.textContent = message;
+        setTimeout(() => google.script.host.close(), 1100);
+      }).withFailureHandler(error => {
+        status.textContent = error.message || 'Не удалось подключиться.';
+        button.disabled = false;
+      }).signIn(email.value, entered, document.getElementById('register').checked);
+    });
+  </script>
+</body>
+</html>

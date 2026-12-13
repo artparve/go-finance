@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [intro, ledger, gateway]
+        module: [intro, ledger, gateway, auth]
     defaults:
       run:
         working-directory: ${{ matrix.module }}

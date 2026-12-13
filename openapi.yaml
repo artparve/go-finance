@@ -1,0 +1,307 @@
+openapi: 3.1.0
+info:
+  title: Go Finance
+  version: 1.0.0
+  description: Бюджеты, траты и отчёты. Суммы в рублях. Доступ к данным отдельно для каждого аккаунта.
+servers:
+  - url: https://185-182-108-216.sslip.io
+  - url: http://127.0.0.1:8080
+security:
+  - bearer: []
+paths:
+  /ping:
+    get:
+      operationId: ping
+      summary: Проверить доступность Gateway
+      security: []
+      responses:
+        '200':
+          description: Gateway доступен
+          content:
+            text/plain:
+              schema: {type: string, const: pong}
+  /api/auth/register:
+    post:
+      operationId: register
+      summary: Зарегистрировать пользователя и получить токен
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '201':
+          $ref: '#/components/responses/Session'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/auth/login:
+    post:
+      operationId: login
+      summary: Получить токен на один час
+      security: []
+      requestBody:
+        $ref: '#/components/requestBodies/Credentials'
+      responses:
+        '200':
+          $ref: '#/components/responses/Session'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/budgets:
+    get:
+      operationId: listBudgets
+      summary: Показать бюджеты по категориям
+      responses:
+        '200':
+          description: Бюджеты
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Budget'}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: setBudget
+      summary: Установить или обновить бюджет категории
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Budget'}
+      responses:
+        '201':
+          description: Бюджет сохранён
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Budget'}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/transactions:
+    get:
+      operationId: listTransactions
+      summary: Показать траты в порядке убывания даты
+      responses:
+        '200':
+          description: Транзакции
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Transaction'}
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addTransaction
+      summary: Добавить трату с проверкой бюджета
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TransactionInput'}
+      responses:
+        '201':
+          description: Транзакция сохранена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transaction'}
+        '409':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/transactions/bulk:
+    post:
+      operationId: bulkTransactions
+      summary: Добавить пакет транзакций
+      parameters:
+        - name: workers
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 16, default: 4}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 1000
+              items: {$ref: '#/components/schemas/TransactionInput'}
+      responses:
+        '200':
+          $ref: '#/components/responses/ImportResult'
+        '504':
+          $ref: '#/components/responses/ImportTimeout'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/transactions/import.csv:
+    post:
+      operationId: importCsv
+      summary: Импортировать до 1000 транзакций из UTF-8 CSV
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: {type: string}
+            example: |
+              amount,category,description,date
+              420.50,Продукты,Чек 1,2026-12-12
+      responses:
+        '200':
+          $ref: '#/components/responses/ImportResult'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '504':
+          $ref: '#/components/responses/ImportTimeout'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/transactions/export.csv:
+    get:
+      operationId: exportCsv
+      summary: Скачать транзакции в формате UTF-8 CSV
+      responses:
+        '200':
+          description: Траты
+          content:
+            text/csv:
+              schema: {type: string}
+        default:
+          $ref: '#/components/responses/Error'
+  /api/reports/summary:
+    get:
+      operationId: reportSummary
+      summary: Получить отчёт за период включительно
+      description: Доля использования считается от текущего лимита категории. Привязка лимита к календарному месяцу отсутствует.
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Итог и разбивка по категориям
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        '504':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [email, password]
+            properties:
+              email: {type: string, format: email, maxLength: 254}
+              password: {type: string, format: password, description: От 10 до 72 байт UTF-8}
+  responses:
+    Session:
+      description: Сеанс Go Finance
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [token, token_type, expires_at]
+            properties:
+              token: {type: string}
+              token_type: {type: string, const: Bearer}
+              expires_at: {type: string, format: date-time}
+    Error:
+      description: Запрос не выполнен
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}
+    ImportResult:
+      description: Результат обработки файла или пакета. Индекс первой строки данных равен нулю.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/ImportResult'}
+    ImportTimeout:
+      description: Время истекло. Сводка содержит обработанную часть пакета.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, result]
+            properties:
+              error: {type: string}
+              result: {$ref: '#/components/schemas/ImportResult'}
+  schemas:
+    Money:
+      type: number
+      minimum: 0.01
+      maximum: 999999999999.99
+      description: Рубли с точностью до двух знаков после точки
+    Budget:
+      type: object
+      required: [category, limit]
+      properties:
+        category: {type: string, minLength: 1}
+        limit: {$ref: '#/components/schemas/Money'}
+    TransactionInput:
+      type: object
+      required: [amount, category, date]
+      properties:
+        amount: {$ref: '#/components/schemas/Money'}
+        category: {type: string, minLength: 1}
+        date: {type: string, format: date}
+        description: {type: string}
+    Transaction:
+      allOf:
+        - $ref: '#/components/schemas/TransactionInput'
+        - type: object
+          required: [id]
+          properties:
+            id: {type: integer, format: int64}
+    ImportResult:
+      type: object
+      required: [accepted, rejected, errors]
+      properties:
+        accepted: {type: integer, minimum: 0}
+        rejected: {type: integer, minimum: 0}
+        errors:
+          type: array
+          items:
+            type: object
+            required: [index, error]
+            properties:
+              index: {type: integer, minimum: 0}
+              error: {type: string}
+    Report:
+      type: object
+      required: [from, to, total, categories]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        total: {type: number, minimum: 0}
+        categories:
+          type: array
+          items:
+            type: object
+            required: [category, spent, budget, budget_used_percent]
+            properties:
+              category: {type: string}
+              spent: {type: number, minimum: 0}
+              budget: {type: [number, 'null']}
+              budget_used_percent: {type: [number, 'null']}

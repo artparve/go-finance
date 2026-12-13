@@ -59,6 +59,10 @@ func New(s domain.Service) http.Handler {
 }
 
 func WithTimeout(s domain.Service, limit time.Duration) http.Handler {
+	return logging(requestTimeout(routes(s), limit))
+}
+
+func routes(s domain.Service) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("pong")) })
 	mux.HandleFunc("GET /api/budgets", func(w http.ResponseWriter, r *http.Request) {
@@ -123,15 +127,9 @@ func WithTimeout(s domain.Service, limit time.Duration) http.Handler {
 		}
 		send(w, 201, response(saved))
 	})
-	mux.HandleFunc("GET /api/reports/summary", func(w http.ResponseWriter, r *http.Request) {
-		from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
-		totals, err := s.GetReportSummary(r.Context(), from, to)
-		if err != nil {
-			serviceError(w, err)
-			return
-		}
-		send(w, 200, totals)
-	})
+	mux.HandleFunc("GET /api/reports/summary", reportSummary(s))
+	mux.HandleFunc("GET /api/transactions/export.csv", exportCSV(s))
+	mux.HandleFunc("POST /api/transactions/import.csv", importCSV(s))
 	mux.HandleFunc("POST /api/transactions/bulk", func(w http.ResponseWriter, r *http.Request) {
 		workers := 4
 		if raw := r.URL.Query().Get("workers"); raw != "" {
@@ -165,7 +163,7 @@ func WithTimeout(s domain.Service, limit time.Duration) http.Handler {
 		}
 		send(w, http.StatusOK, result)
 	})
-	return logging(requestTimeout(mux, limit))
+	return mux
 }
 
 func logging(next http.Handler) http.Handler {

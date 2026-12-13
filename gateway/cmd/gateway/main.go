@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/artparve/go-finance/gateway/internal/api"
+	"github.com/artparve/go-finance/gateway/internal/grpcauth"
 	"github.com/artparve/go-finance/gateway/internal/grpcledger"
 )
 
@@ -28,6 +29,19 @@ func run() error {
 	}
 	defer service.Close()
 	log.Printf("Gateway configured for Ledger at %s", ledgerAddr)
+	authAddr := os.Getenv("AUTH_ADDR")
+	if authAddr == "" {
+		authAddr = "localhost:50052"
+	}
+	auth, closeAuth, err := grpcauth.Open(authAddr)
+	if err != nil {
+		return err
+	}
+	defer closeAuth()
+	key := []byte(os.Getenv("JWT_SECRET"))
+	if len(key) < 32 {
+		return errors.New("JWT_SECRET must contain at least 32 bytes")
+	}
 	addr := os.Getenv("HTTP_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"
@@ -36,7 +50,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	srv := http.Server{Addr: addr, Handler: api.WithTimeout(service, timeout), ReadHeaderTimeout: 5 * time.Second}
+	srv := http.Server{Addr: addr, Handler: api.Secured(service, auth, key, timeout), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second}
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

@@ -3,3 +3,5 @@
 .env.*
 **/cover.out
 **/cover.html
+
+bin/

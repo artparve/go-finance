@@ -4,6 +4,7 @@ go 1.23.0
 
 require (
 	github.com/artparve/go-finance/ledger v0.0.0
+	github.com/golang-jwt/jwt/v5 v5.3.0
 	google.golang.org/grpc v1.75.1
 	google.golang.org/protobuf v1.36.8
 )

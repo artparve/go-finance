@@ -3,6 +3,7 @@ set -euo pipefail
 
 release=$1
 root=$2
+export PUBLIC_DOMAIN=$3
 env_file=$root/app.env
 
 umask 077
@@ -13,7 +14,7 @@ fi
 compose() {
     local path=$1
     shift
-    docker compose --env-file "$env_file" --project-name go-finance --file "$path/compose.yaml" "$@"
+    docker compose --env-file "$env_file" --project-name go-finance --file "$path/compose.yaml" --file "$path/compose.prod.yaml" "$@"
 }
 
 if compose "$release" up -d --build --remove-orphans --wait --wait-timeout 150 &&

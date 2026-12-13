@@ -27,6 +27,7 @@ jobs:
       - name: Deploy and wait for Compose health checks
         env:
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_DOMAIN: \${{ vars.DEPLOY_DOMAIN }}
           DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         shell: bash
@@ -37,6 +38,7 @@ jobs:
             echo "::error::Configure DEPLOY_HOST, DEPLOY_PORT and DEPLOY_SSH_KEY in prod."
             exit 1
           fi
+          [[ "$DEPLOY_DOMAIN" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
 
           umask 077
@@ -58,5 +60,8 @@ jobs:
               mkdir -p \"\$root/releases\"
               release=\$(mktemp -d \"\$root/releases/$GITHUB_SHA.XXXXXXXX\")
               tar -xf - -C \"\$release\"
-              exec /bin/bash \"\$release/deploy/apply.sh\" \"\$release\" \"\$root\"
+              exec /bin/bash \"\$release/deploy/apply.sh\" \"\$release\" \"\$root\" \"$DEPLOY_DOMAIN\"
             "
+
+          curl --fail --silent --show-error --retry 20 --retry-delay 3 --retry-all-errors \
+            --connect-timeout 4 --max-time 10 "https://$DEPLOY_DOMAIN/ping" | grep -Fxq pong

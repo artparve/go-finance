@@ -6,15 +6,19 @@ import (
 	"log"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/artparve/go-finance/ledger"
 	"github.com/artparve/go-finance/ledger/internal/grpcserver"
 	pb "github.com/artparve/go-finance/ledger/ledger/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 func main() {
@@ -49,7 +53,7 @@ func serve(addr string) error {
 	if err != nil {
 		return err
 	}
-	server := grpc.NewServer()
+	server := grpc.NewServer(grpc.UnaryInterceptor(requireAccount))
 	pb.RegisterLedgerServiceServer(server, grpcserver.New(service))
 	ready := health.NewServer()
 	ready.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
@@ -74,4 +78,14 @@ func checkHealth(addr string) error {
 		return errors.New("Ledger is not serving")
 	}
 	return nil
+}
+
+func requireAccount(ctx context.Context, request any, info *grpc.UnaryServerInfo, handle grpc.UnaryHandler) (any, error) {
+	if strings.HasPrefix(info.FullMethod, "/ledger.v1.LedgerService/") {
+		account := metadata.ValueFromIncomingContext(ctx, "owner-id")
+		if len(account) != 1 || len(account[0]) != 36 {
+			return nil, status.Error(codes.Unauthenticated, "account is required")
+		}
+	}
+	return handle(ctx, request)
 }
