@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAPI(t *testing.T) {
@@ -88,4 +89,21 @@ func (m memoryLedger) ListBudgets(context.Context) ([]ledger.Budget, error) {
 
 func (m memoryLedger) GetReportSummary(context.Context, string, string) (map[string]ledger.Money, error) {
 	panic("unexpected report call")
+}
+
+func TestReportTimeout(t *testing.T) {
+	handler := WithTimeout(slowReport{memoryLedger{ledger.New()}}, time.Millisecond)
+	request := httptest.NewRequest("GET", "/api/reports/summary?from=2026-01-01&to=2026-01-31", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != 504 || response.Body.String() != "{\"error\":\"request timed out\"}\n" {
+		t.Fatalf("unexpected timeout response: %d %q", response.Code, response.Body.String())
+	}
+}
+
+type slowReport struct{ memoryLedger }
+
+func (slowReport) GetReportSummary(ctx context.Context, _, _ string) (map[string]ledger.Money, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
 }

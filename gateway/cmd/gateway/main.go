@@ -30,9 +30,25 @@ func run() error {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
-	srv := http.Server{Addr: addr, Handler: api.New(service), ReadHeaderTimeout: 5 * time.Second}
+	timeout, err := requestTimeout()
+	if err != nil {
+		return err
+	}
+	srv := http.Server{Addr: addr, Handler: api.WithTimeout(service, timeout), ReadHeaderTimeout: 5 * time.Second}
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+func requestTimeout() (time.Duration, error) {
+	raw := os.Getenv("HTTP_REQUEST_TIMEOUT")
+	if raw == "" {
+		return 2 * time.Second, nil
+	}
+	timeout, err := time.ParseDuration(raw)
+	if err != nil || timeout <= 0 {
+		return 0, errors.New("HTTP_REQUEST_TIMEOUT must be a positive Go duration")
+	}
+	return timeout, nil
 }

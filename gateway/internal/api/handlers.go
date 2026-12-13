@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"github.com/artparve/go-finance/ledger"
+	"github.com/artparve/go-finance/ledger/domain"
 	"io"
 	"log"
 	"net/http"
@@ -48,13 +50,17 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	return true
 }
 func New(s ledger.Service) http.Handler {
+	return WithTimeout(s, 2*time.Second)
+}
+
+func WithTimeout(s ledger.Service, limit time.Duration) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("pong")) })
 	mux.HandleFunc("GET /api/budgets", func(w http.ResponseWriter, r *http.Request) {
 		out := []BudgetResponse{}
 		budgets, err := s.ListBudgets(r.Context())
 		if err != nil {
-			fail(w, 500, "internal error")
+			serviceError(w, err)
 			return
 		}
 		for _, b := range budgets {
@@ -74,7 +80,7 @@ func New(s ledger.Service) http.Handler {
 			return
 		}
 		if err := s.SetBudget(r.Context(), b); err != nil {
-			fail(w, 500, "internal error")
+			serviceError(w, err)
 			return
 		}
 		send(w, 201, BudgetResponse(b))
@@ -83,7 +89,7 @@ func New(s ledger.Service) http.Handler {
 		out := []TransactionResponse{}
 		transactions, err := s.ListTransactions(r.Context())
 		if err != nil {
-			fail(w, 500, "internal error")
+			serviceError(w, err)
 			return
 		}
 		for _, t := range transactions {
@@ -107,27 +113,21 @@ func New(s ledger.Service) http.Handler {
 			return
 		}
 		if err != nil {
-			fail(w, 500, "internal error")
+			serviceError(w, err)
 			return
 		}
 		send(w, 201, response(saved))
 	})
 	mux.HandleFunc("GET /api/reports/summary", func(w http.ResponseWriter, r *http.Request) {
 		from, to := r.URL.Query().Get("from"), r.URL.Query().Get("to")
-		start, startErr := time.Parse(time.DateOnly, from)
-		end, endErr := time.Parse(time.DateOnly, to)
-		if startErr != nil || endErr != nil || start.After(end) {
-			fail(w, 400, "expected from and to in YYYY-MM-DD order")
-			return
-		}
 		totals, err := s.GetReportSummary(r.Context(), from, to)
 		if err != nil {
-			fail(w, 500, "internal error")
+			serviceError(w, err)
 			return
 		}
 		send(w, 200, totals)
 	})
-	return logging(mux)
+	return logging(requestTimeout(mux, limit))
 }
 
 func logging(next http.Handler) http.Handler {
@@ -136,4 +136,24 @@ func logging(next http.Handler) http.Handler {
 		defer func() { log.Printf("%s %s %s", r.Method, r.URL.Path, time.Since(start)) }()
 		next.ServeHTTP(w, r)
 	})
+}
+
+func requestTimeout(next http.Handler, limit time.Duration) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
+		defer cancel()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func serviceError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		fail(w, http.StatusGatewayTimeout, "request timed out")
+	case errors.Is(err, domain.ErrInvalidInput):
+		fail(w, http.StatusBadRequest, err.Error())
+	default:
+		log.Printf("Ledger request failed: %v", err)
+		fail(w, http.StatusInternalServerError, "internal error")
+	}
 }

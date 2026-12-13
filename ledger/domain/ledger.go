@@ -42,7 +42,8 @@ type Repository interface {
 	CategoryRepository
 	WithinCategory(context.Context, string, func(CategoryRepository) error) error
 	Revision(context.Context) (int64, error)
-	Totals(context.Context, string, string) (map[string]Money, error)
+	Categories(context.Context, Period) ([]string, error)
+	CategoryTotal(context.Context, Period, string) (Money, error)
 }
 
 type ReportCache interface {

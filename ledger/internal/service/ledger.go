@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/artparve/go-finance/ledger/domain"
@@ -60,22 +59,4 @@ func (l *Ledger) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 
 func (l *Ledger) ListTransactions(ctx context.Context) ([]domain.Transaction, error) {
 	return l.repository.ListTransactions(ctx)
-}
-
-func (l *Ledger) GetReportSummary(ctx context.Context, from, to string) (map[string]domain.Money, error) {
-	revision, err := l.repository.Revision(ctx)
-	if err != nil {
-		return nil, err
-	}
-	key := fmt.Sprintf("report:summary:%q:%d:%s:%s", domain.Account(ctx), revision, from, to)
-	if value, ok := l.cache.Get(ctx, key); ok {
-		slog.Info("report cache hit")
-		return value, nil
-	}
-	slog.Info("report cache miss")
-	totals, err := l.repository.Totals(ctx, from, to)
-	if err == nil {
-		l.cache.Set(ctx, key, totals)
-	}
-	return totals, err
 }

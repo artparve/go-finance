@@ -120,21 +120,28 @@ func (p *Repository) Revision(ctx context.Context) (int64, error) {
 	return revision, err
 }
 
-func (p *Repository) Totals(ctx context.Context, from, to string) (map[string]domain.Money, error) {
-	rows, err := p.q.QueryContext(ctx, `SELECT category, (SUM(amount) * 100)::bigint FROM expenses
-		WHERE owner_id = $1 AND date BETWEEN $2::text::date AND $3::text::date GROUP BY category`, domain.Account(ctx), from, to)
+func (p *Repository) Categories(ctx context.Context, period domain.Period) ([]string, error) {
+	rows, err := p.q.QueryContext(ctx, `SELECT DISTINCT category FROM expenses
+		WHERE owner_id = $1 AND date BETWEEN $2::text::date AND $3::text::date`, domain.Account(ctx), period.From, period.To)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	totals := make(map[string]domain.Money)
+	var categories []string
 	for rows.Next() {
 		var category string
-		var total domain.Money
-		if err := rows.Scan(&category, &total); err != nil {
+		if err := rows.Scan(&category); err != nil {
 			return nil, err
 		}
-		totals[category] = total
+		categories = append(categories, category)
 	}
-	return totals, rows.Err()
+	return categories, rows.Err()
+}
+
+func (p *Repository) CategoryTotal(ctx context.Context, period domain.Period, category string) (domain.Money, error) {
+	var amount domain.Money
+	err := p.q.QueryRowContext(ctx, `SELECT (COALESCE(SUM(amount), 0) * 100)::bigint FROM expenses
+		WHERE owner_id = $1 AND category = $2 AND date BETWEEN $3::text::date AND $4::text::date`,
+		domain.Account(ctx), category, period.From, period.To).Scan(&amount)
+	return amount, err
 }
