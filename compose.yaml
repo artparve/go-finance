@@ -1,0 +1,70 @@
+name: go-finance
+
+x-ledger-env: &ledger-env
+  DATABASE_URL: postgres://finance:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db:5432/finance?sslmode=disable
+  REDIS_ADDR: redis:6379
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: finance
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      POSTGRES_DB: finance
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: ledger/Dockerfile
+      target: migrations
+    environment:
+      <<: *ledger-env
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://finance:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db:5432/finance?sslmode=disable
+    command: ["up"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      <<: *ledger-env
+      HTTP_ADDR: 0.0.0.0:8080
+      HTTP_REQUEST_TIMEOUT: ${HTTP_REQUEST_TIMEOUT:-2s}
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  pgdata:

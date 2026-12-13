@@ -1,0 +1,5 @@
+.git
+.env
+.env.*
+**/cover.out
+**/cover.html

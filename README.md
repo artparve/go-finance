@@ -103,3 +103,18 @@ curl -fsS "$api/transactions/bulk?workers=4" \
 ```
 
 Ответ содержит `accepted`, `rejected` и `errors`. При таймауте возвращается `504` с частичной сводкой в `result`. Повторный импорт всего пакета может повторно сохранить уже принятые строки.
+
+## 11 · Compose и автоматическое развёртывание
+
+Из корня проекта создайте локальный `.env` на основе `.env.example`. Значение `DB_PASSWORD` должно быть пригодно для DSN. Для отдельной проверки шагов запуска:
+
+§§`sh
+docker compose up -d --wait db redis
+docker compose run --build --rm migrate up
+docker compose up -d --build --wait gateway
+bash deploy/smoke.sh
+§§`
+
+Для сборки образа Ledger выполните `docker build -f ledger/Dockerfile -t go-finance-ledger .`. На этом этапе Ledger вызывается внутри Gateway, поэтому отдельный контейнер Ledger в Compose пока не запускается.
+
+GitHub Actions проверяет Compose и выполняет HTTP-сценарий. Пуш в `main` запускает тот же набор проверок, затем workflow развёртывает соответствующий коммит в окружении `prod`. Том PostgreSQL переиспользуется между релизами. Пароль базы и ключ JWT создаются на сервере при первом развёртывании и остаются в закрытом файле окружения.

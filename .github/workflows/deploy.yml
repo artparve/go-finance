@@ -1,0 +1,62 @@
+name: Deploy Go Finance
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-finance-prod
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: verify
+    environment: prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Deploy and wait for Compose health checks
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$DEPLOY_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ || ! "$DEPLOY_PORT" =~ ^[0-9]{1,5}$ || -z "$DEPLOY_SSH_KEY" ]]; then
+            echo "::error::Configure DEPLOY_HOST, DEPLOY_PORT and DEPLOY_SSH_KEY in prod."
+            exit 1
+          fi
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          host="$DEPLOY_HOST"
+          if [[ "$DEPLOY_PORT" != 22 ]]; then
+            host="[$DEPLOY_HOST]:$DEPLOY_PORT"
+          fi
+          printf '%s %s\n' "$host" 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBhCtxsvNKV/PdLmpbdFtg79Ic0+OoUNZGQoLTxXuh87' > "$ssh_dir/known_hosts"
+
+          git archive "$GITHUB_SHA" | ssh -i "$ssh_dir/key" -p "$DEPLOY_PORT" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -l gofinance-deploy -- "$DEPLOY_HOST" "
+              set -eu
+              root=\"\$HOME/go-finance\"
+              mkdir -p \"\$root/releases\"
+              release=\$(mktemp -d \"\$root/releases/$GITHUB_SHA.XXXXXXXX\")
+              tar -xf - -C \"\$release\"
+              exec /bin/bash \"\$release/deploy/apply.sh\" \"\$release\" \"\$root\"
+            "
