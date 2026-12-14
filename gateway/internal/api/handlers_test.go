@@ -3,13 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"github.com/artparve/go-finance/ledger"
-	"github.com/artparve/go-finance/ledger/domain"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/artparve/go-finance/ledger"
+	"github.com/artparve/go-finance/ledger/domain"
 )
 
 func TestAPI(t *testing.T) {
@@ -62,6 +63,7 @@ func TestAPI(t *testing.T) {
 		})
 	}
 }
+
 func TestPing(t *testing.T) {
 	w := httptest.NewRecorder()
 	New(memoryLedger{ledger.New()}).ServeHTTP(w, httptest.NewRequest("GET", "/ping", nil))

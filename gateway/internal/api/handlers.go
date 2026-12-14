@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/artparve/go-finance/ledger/domain"
 	"io"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/artparve/go-finance/ledger/domain"
 )
 
 type CreateTransactionRequest struct {
@@ -28,23 +29,28 @@ type TransactionResponse struct {
 	ID int `json:"id"`
 	CreateTransactionRequest
 }
+
 type CreateBudgetRequest struct {
 	Category string       `json:"category"`
 	Limit    domain.Money `json:"limit"`
 }
+
 type BudgetResponse CreateBudgetRequest
 
 func response(t domain.Transaction) TransactionResponse {
 	return TransactionResponse{t.ID, CreateTransactionRequest{t.Amount, t.Category, t.Description, t.Date}}
 }
+
 func send(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(data)
 }
+
 func fail(w http.ResponseWriter, status int, msg string) {
 	send(w, status, map[string]string{"error": msg})
 }
+
 func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	d.DisallowUnknownFields()
@@ -54,6 +60,7 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	}
 	return true
 }
+
 func New(s domain.Service) http.Handler {
 	return WithTimeout(s, 2*time.Second)
 }
