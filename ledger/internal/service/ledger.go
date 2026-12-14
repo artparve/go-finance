@@ -9,12 +9,13 @@ import (
 )
 
 type Ledger struct {
-	repository domain.Repository
-	cache      domain.ReportCache
+	repository  domain.Repository
+	cache       domain.ReportCache
+	budgetCache domain.BudgetCache
 }
 
-func New(repository domain.Repository, cache domain.ReportCache) *Ledger {
-	return &Ledger{repository: repository, cache: cache}
+func New(repository domain.Repository, cache domain.ReportCache, budgetCache domain.BudgetCache) *Ledger {
+	return &Ledger{repository: repository, cache: cache, budgetCache: budgetCache}
 }
 
 func (l *Ledger) SetBudget(ctx context.Context, budget domain.Budget) error {
@@ -22,9 +23,14 @@ func (l *Ledger) SetBudget(ctx context.Context, budget domain.Budget) error {
 	if err := budget.Validate(); err != nil {
 		return fmt.Errorf("%w: %w", domain.ErrInvalidInput, err)
 	}
-	return l.repository.WithinCategory(ctx, budget.Category, func(repo domain.CategoryRepository) error {
+	err := l.repository.WithinCategory(ctx, budget.Category, func(repo domain.CategoryRepository) error {
 		return repo.UpsertBudget(ctx, budget)
 	})
+	if err != nil {
+		return err
+	}
+	l.budgetCache.Delete(ctx)
+	return nil
 }
 
 func (l *Ledger) AddTransaction(ctx context.Context, expense domain.Transaction) (domain.Transaction, error) {
@@ -54,7 +60,20 @@ func (l *Ledger) AddTransaction(ctx context.Context, expense domain.Transaction)
 }
 
 func (l *Ledger) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
-	return l.repository.ListBudgets(ctx)
+	// The revision guards against a concurrent cache refill after SetBudget deletes the key.
+	revision, err := l.repository.Revision(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if budgets, found := l.budgetCache.Get(ctx, revision); found {
+		return budgets, ctx.Err()
+	}
+	budgets, err := l.repository.ListBudgets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	l.budgetCache.Set(ctx, revision, budgets)
+	return budgets, nil
 }
 
 func (l *Ledger) ListTransactions(ctx context.Context) ([]domain.Transaction, error) {

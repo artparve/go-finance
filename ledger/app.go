@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/artparve/go-finance/ledger/internal/repository/budgetcache"
 	"github.com/artparve/go-finance/ledger/internal/repository/postgres"
 	"github.com/artparve/go-finance/ledger/internal/repository/reportcache"
 	"github.com/artparve/go-finance/ledger/internal/service"
@@ -67,7 +68,7 @@ func Open(ctx context.Context) (Service, func() error, error) {
 	closeResources := func() error {
 		return errors.Join(cache.Close(), db.Close())
 	}
-	return service.New(postgres.New(db), reportcache.New(cache)), closeResources, nil
+	return service.New(postgres.New(db), reportcache.New(cache), budgetcache.New(cache)), closeResources, nil
 }
 
 func env(key, fallback string) string {

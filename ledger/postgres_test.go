@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 func TestPostgresIntegration(t *testing.T) {
@@ -85,4 +88,79 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Fatalf("unexpected canceled batch result: %+v, %v", result, err)
 	}
 
+}
+
+func TestBudgetCacheIntegration(t *testing.T) {
+	if os.Getenv("FINANCE_INTEGRATION_TEST") != "1" {
+		t.Skip("requires a migrated PostgreSQL instance and Redis")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	store, closeStore, err := Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeStore()
+
+	db, err := strconv.Atoi(env("REDIS_DB", "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := redis.NewClient(&redis.Options{
+		Addr:     env("REDIS_ADDR", "localhost:6379"),
+		Password: os.Getenv("REDIS_PASSWORD"),
+		DB:       db,
+	})
+	defer client.Close()
+
+	owner := "budget-cache-test:" + time.Now().UTC().Format(time.RFC3339Nano)
+	first, second := WithAccount(ctx, owner), WithAccount(ctx, owner+":other")
+	firstKey, secondKey := "budgets:all:"+owner, "budgets:all:"+owner+":other"
+	const category = "food"
+	if err := store.SetBudget(first, Budget{Category: category, Limit: 999}); err != nil {
+		t.Fatal(err)
+	}
+	checkBudget := func(ctx context.Context, limit Money) {
+		t.Helper()
+		budgets, err := store.ListBudgets(ctx)
+		if err != nil || len(budgets) != 1 || budgets[0] != (Budget{Category: category, Limit: limit}) {
+			t.Fatalf("want budget %s with limit %s, got %v: %v", category, limit, budgets, err)
+		}
+	}
+	checkBudget(first, 999)
+	if ttl, err := client.PTTL(ctx, firstKey).Result(); err != nil || ttl <= 25*time.Second || ttl > 30*time.Second {
+		t.Fatalf("want TTL of 30 seconds, got %s: %v", ttl, err)
+	}
+	stale, err := client.Get(ctx, firstKey).Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Expire(ctx, firstKey, 10*time.Second).Err(); err != nil {
+		t.Fatal(err)
+	}
+	checkBudget(first, 999)
+	if ttl, err := client.PTTL(ctx, firstKey).Result(); err != nil || ttl <= 0 || ttl > 10*time.Second {
+		t.Fatalf("cache hit should preserve TTL, got %s: %v", ttl, err)
+	}
+
+	budgets, err := store.ListBudgets(second)
+	if err != nil || budgets == nil || len(budgets) != 0 {
+		t.Fatalf("other account should have an empty list: %v, %v", budgets, err)
+	}
+	if err := store.SetBudget(first, Budget{Category: category, Limit: 1000}); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Get(ctx, firstKey).Err(); !errors.Is(err, redis.Nil) {
+		t.Fatalf("SetBudget should delete the first account's cache entry, got %v", err)
+	}
+	if err := client.Get(ctx, secondKey).Err(); err != nil {
+		t.Fatalf("other account's cache entry should still exist: %v", err)
+	}
+	checkBudget(first, 1000)
+
+	// A reader that missed before the update may refill Redis with an old snapshot.
+	if err := client.Set(ctx, firstKey, stale, 30*time.Second).Err(); err != nil {
+		t.Fatal(err)
+	}
+	checkBudget(first, 1000)
 }

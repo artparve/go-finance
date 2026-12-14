@@ -51,6 +51,12 @@ type ReportCache interface {
 	Set(context.Context, string, map[string]Money)
 }
 
+type BudgetCache interface {
+	Get(ctx context.Context, revision int64) ([]Budget, bool)
+	Set(ctx context.Context, revision int64, budgets []Budget)
+	Delete(ctx context.Context)
+}
+
 type accountContextKey struct{}
 
 func WithAccount(ctx context.Context, account string) context.Context {
