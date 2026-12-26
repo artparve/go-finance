@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/artparve/go-finance/ledger/internal/cachemetrics"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -59,12 +60,16 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Fatalf("expected 8 persisted expenses, got %d: %v", len(expenses), err)
 	}
 
+	hits := metricValue(cachemetrics.Report, "hits")
+	misses := metricValue(cachemetrics.Report, "misses")
 	for range 2 {
 		report, err := reopened.GetReportSummary(ctx, "2026-01-01", "2026-01-31")
 		if err != nil || report[category] != 1000 {
 			t.Fatalf("report: %v, %v", report, err)
 		}
 	}
+	checkMetricDelta(t, cachemetrics.Report, "hits", hits, 1)
+	checkMetricDelta(t, cachemetrics.Report, "misses", misses, 1)
 	if _, err := reopened.AddTransaction(ctx, Transaction{Amount: 75, Category: "books", Date: "2026-01-02"}); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +132,10 @@ func TestBudgetCacheIntegration(t *testing.T) {
 			t.Fatalf("want budget %s with limit %s, got %v: %v", category, limit, budgets, err)
 		}
 	}
+	hits := metricValue(cachemetrics.Budget, "hits")
+	misses := metricValue(cachemetrics.Budget, "misses")
 	checkBudget(first, 999)
+	checkMetricDelta(t, cachemetrics.Budget, "misses", misses, 1)
 	if ttl, err := client.PTTL(ctx, firstKey).Result(); err != nil || ttl <= 25*time.Second || ttl > 30*time.Second {
 		t.Fatalf("want TTL of 30 seconds, got %s: %v", ttl, err)
 	}
@@ -139,6 +147,7 @@ func TestBudgetCacheIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkBudget(first, 999)
+	checkMetricDelta(t, cachemetrics.Budget, "hits", hits, 1)
 	if ttl, err := client.PTTL(ctx, firstKey).Result(); err != nil || ttl <= 0 || ttl > 10*time.Second {
 		t.Fatalf("cache hit should preserve TTL, got %s: %v", ttl, err)
 	}
@@ -162,5 +171,7 @@ func TestBudgetCacheIntegration(t *testing.T) {
 	if err := client.Set(ctx, firstKey, stale, 30*time.Second).Err(); err != nil {
 		t.Fatal(err)
 	}
+	misses = metricValue(cachemetrics.Budget, "misses")
 	checkBudget(first, 1000)
+	checkMetricDelta(t, cachemetrics.Budget, "misses", misses, 1)
 }

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/artparve/go-finance/ledger"
+	"github.com/artparve/go-finance/ledger/internal/cachemetrics"
 	"github.com/artparve/go-finance/ledger/internal/grpcserver"
 	pb "github.com/artparve/go-finance/ledger/ledger/v1"
 	"google.golang.org/grpc"
@@ -53,6 +55,26 @@ func serve(addr string) error {
 	if err != nil {
 		return err
 	}
+	defer listener.Close()
+
+	metricsAddr := os.Getenv("LEDGER_METRICS_LISTEN")
+	if metricsAddr == "" {
+		metricsAddr = "127.0.0.1:9090"
+	}
+	metricsListener, err := net.Listen("tcp", metricsAddr)
+	if err != nil {
+		return err
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /metrics", cachemetrics.ServeHTTP)
+	metrics := &http.Server{Handler: mux, ReadHeaderTimeout: time.Second, WriteTimeout: time.Second}
+	defer metrics.Close()
+	go func() {
+		if err := metrics.Serve(metricsListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("Ledger metrics: %v", err)
+		}
+	}()
+
 	server := grpc.NewServer(grpc.UnaryInterceptor(requireAccount))
 	pb.RegisterLedgerServiceServer(server, grpcserver.New(service))
 	ready := health.NewServer()

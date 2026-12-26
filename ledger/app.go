@@ -50,16 +50,7 @@ func Open(ctx context.Context) (Service, func() error, error) {
 		db.Close()
 		return nil, nil, errors.New("REDIS_DB must be a nonnegative integer")
 	}
-	cache := redis.NewClient(&redis.Options{
-		Addr:                  env("REDIS_ADDR", "localhost:6379"),
-		Password:              os.Getenv("REDIS_PASSWORD"),
-		DB:                    index,
-		ContextTimeoutEnabled: true,
-		MaxRetries:            -1,
-		DialTimeout:           250 * time.Millisecond,
-		ReadTimeout:           250 * time.Millisecond,
-		WriteTimeout:          250 * time.Millisecond,
-	})
+	cache := redis.NewClient(redisOptions(env("REDIS_ADDR", "localhost:6379"), os.Getenv("REDIS_PASSWORD"), index))
 	if err := cache.Ping(ctx).Err(); err != nil {
 		slog.Warn("Redis unavailable at startup")
 	} else {
@@ -69,6 +60,21 @@ func Open(ctx context.Context) (Service, func() error, error) {
 		return errors.Join(cache.Close(), db.Close())
 	}
 	return service.New(postgres.New(db), reportcache.New(cache), budgetcache.New(cache)), closeResources, nil
+}
+
+func redisOptions(addr, password string, db int) *redis.Options {
+	const timeout = 250 * time.Millisecond
+	return &redis.Options{
+		Addr:                  addr,
+		Password:              password,
+		DB:                    db,
+		ContextTimeoutEnabled: true,
+		MaxRetries:            -1,
+		DialTimeout:           timeout,
+		ReadTimeout:           timeout,
+		WriteTimeout:          timeout,
+		PoolTimeout:           timeout,
+	}
 }
 
 func env(key, fallback string) string {

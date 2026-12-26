@@ -47,12 +47,14 @@ type Repository interface {
 }
 
 type ReportCache interface {
-	Get(context.Context, string) (map[string]Money, bool)
+	// Get returns a nil value and nil error on a cache miss.
+	Get(context.Context, string) (map[string]Money, error)
 	Set(context.Context, string, map[string]Money)
 }
 
 type BudgetCache interface {
-	Get(ctx context.Context, revision int64) ([]Budget, bool)
+	// Get returns a nil value and nil error on a cache miss.
+	Get(ctx context.Context, revision int64) ([]Budget, error)
 	Set(ctx context.Context, revision int64, budgets []Budget)
 	Delete(ctx context.Context)
 }
