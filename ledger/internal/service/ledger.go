@@ -65,14 +65,17 @@ func (l *Ledger) ListBudgets(ctx context.Context) ([]domain.Budget, error) {
 	if err != nil {
 		return nil, err
 	}
-	if budgets, found := l.budgetCache.Get(ctx, revision); found {
-		return budgets, ctx.Err()
+	cached, cacheErr := l.budgetCache.Get(ctx, revision)
+	if cached != nil {
+		return cached, ctx.Err()
 	}
 	budgets, err := l.repository.ListBudgets(ctx)
 	if err != nil {
 		return nil, err
 	}
-	l.budgetCache.Set(ctx, revision, budgets)
+	if cacheErr == nil {
+		l.budgetCache.Set(ctx, revision, budgets)
+	}
 	return budgets, nil
 }
 

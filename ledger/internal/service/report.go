@@ -22,11 +22,14 @@ func (l *Ledger) GetReportSummary(ctx context.Context, from, to string) (map[str
 			return nil, err
 		}
 		key := fmt.Sprintf("report:summary:%q:%d:%s:%s", domain.Account(ctx), revision, period.From, period.To)
-		if value, ok := l.cache.Get(ctx, key); ok {
-			slog.Info("report cache hit")
+		value, cacheErr := l.cache.Get(ctx, key)
+		if value != nil {
+			slog.Debug("report cache hit")
 			return value, ctx.Err()
 		}
-		slog.Info("report cache miss")
+		if cacheErr == nil {
+			slog.Debug("report cache miss")
+		}
 		totals, err := l.calculateReport(ctx, period)
 		if err != nil {
 			return nil, err
@@ -37,7 +40,9 @@ func (l *Ledger) GetReportSummary(ctx context.Context, from, to string) (map[str
 		}
 		// If another request committed a write, calculate a coherent version.
 		if current == revision {
-			l.cache.Set(ctx, key, totals)
+			if cacheErr == nil {
+				l.cache.Set(ctx, key, totals)
+			}
 			return totals, ctx.Err()
 		}
 	}

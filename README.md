@@ -30,10 +30,27 @@ bash deploy/smoke.sh
 | `HTTP_PORT`, `HTTP_REQUEST_TIMEOUT` | Порт на хосте и таймаут HTTP. По умолчанию `8080` и `2s`. |
 | `LEDGER_ADDR`, `AUTH_ADDR` | Адреса gRPC для Gateway, в Compose это `ledger:50051` и `auth:50052`. |
 | `LEDGER_LISTEN`, `AUTH_LISTEN` | Адреса слушателей gRPC, по умолчанию `0.0.0.0:50051` и `0.0.0.0:50052`. |
+| `LEDGER_METRICS_LISTEN` | HTTP-адрес метрик Ledger, по умолчанию `127.0.0.1:9090`. |
 | `REDIS_ADDR`, `REDIS_DB`, `REDIS_PASSWORD` | Подключение Ledger к Redis. |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME` | Подключение Ledger вне Compose, если `DATABASE_URL` не задан. |
 
 Значения в `.env.example` подходят для локальной проверки.
+
+### Метрики кеша Ledger
+
+`GET /metrics` возвращает JSON со счётчиками `report` и `budget` за время работы процесса. В Compose запрос можно выполнить внутри контейнера Ledger.
+
+```sh
+docker compose exec ledger wget -qO- http://127.0.0.1:9090/metrics
+```
+
+`hits` считает выданные записи кеша. `misses` считает отсутствующие, нечитаемые или устаревшие записи. `get_errors` считает ошибки чтения из Redis, включая таймауты. `set_errors` считает сбои заполнения кеша. У бюджетов есть также `delete_errors` для сбоев удаления после записи. При ошибке чтения Ledger использует PostgreSQL и пропускает заполнение кеша для этого чтения.
+
+Тест поведения отчёта при отказе и зависании Redis запускается без внешних сервисов.
+
+```sh
+go -C ledger test -race -v -run TestReportWithRedisFailure ./...
+```
 
 ## Проверка API
 
